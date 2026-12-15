@@ -5,9 +5,9 @@
 
 > 서버(그룹웨어 쪽 앱 API)는 이 저장소에 포함되어 있지 않습니다.
 
-| 로그인 | 홈 (달력·내역) | 영수증 확인 | 다크 모드 | 메뉴 |
-|:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/login.png" width="160"> | <img src="docs/screenshots/home.png" width="160"> | <img src="docs/screenshots/review.png" width="160"> | <img src="docs/screenshots/home_dark.png" width="160"> | <img src="docs/screenshots/menu.png" width="160"> |
+| 로그인 | 홈 (달력·내역) | 영수증 확인 | 다크 모드 | 메뉴 | 업데이트 알림 |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/login.png" width="160"> | <img src="docs/screenshots/home.png" width="160"> | <img src="docs/screenshots/review.png" width="160"> | <img src="docs/screenshots/home_dark.png" width="160"> | <img src="docs/screenshots/menu.png" width="160"> | <img src="docs/screenshots/update.png" width="160"> |
 
 <sub>스크린샷은 가짜 데이터로 동작하는 데모 모드(`--dart-define=GW_DEMO=true`)에서 찍었습니다.</sub>
 

@@ -37,7 +37,10 @@ class AppRelease {
     return AppRelease(
       version: tag.replaceFirst(RegExp(r'^[vV]'), ''),
       tag: tag,
-      notes: ((j['body'] ?? '') as String).trim(),
+      notes: ((j['body'] ?? '') as String)
+          .replaceAll(RegExp(r'[`*]'), '') // 앱에서는 마크다운 기호 없이 보여준다
+          .replaceAll('\r\n', '\n')
+          .trim(),
       pageUrl:
           (j['html_url'] ?? 'https://github.com/$updateRepo/releases')
               as String,

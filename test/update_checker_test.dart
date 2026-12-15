@@ -13,7 +13,7 @@ void main() {
   test('GitHub Release 응답에서 arm64 APK를 고른다', () {
     final r = AppRelease.fromGitHub({
       'tag_name': 'v1.2.0',
-      'body': '변경 내용',
+      'body': '**변경** `내용`\r\n',
       'html_url': 'https://github.com/x/y/releases/tag/v1.2.0',
       'assets': [
         {'name': 'notes.txt', 'browser_download_url': 'https://d/notes.txt'},
