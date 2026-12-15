@@ -2,6 +2,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth/session.dart';
+import 'demo/demo.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'ui/theme.dart';
@@ -11,7 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ko_KR');
   await themeSettings.load();
-  final session = Session();
+  final session = Session(api: demoMode ? DemoApi() : null);
   runApp(CardApp(session: session));
   session.restore();
 }
@@ -56,7 +57,10 @@ class SessionGate extends StatelessWidget {
           body: Center(child: CircularProgressIndicator()),
         ),
         SessionStatus.loggedOut => LoginScreen(session: session),
-        SessionStatus.loggedIn => HomeScreen(session: session),
+        SessionStatus.loggedIn => HomeScreen(
+          session: session,
+          capture: demoMode ? DemoCapture() : null,
+        ),
       },
     );
   }

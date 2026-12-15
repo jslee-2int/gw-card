@@ -56,6 +56,8 @@ class ApiClient {
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }
+    // 'example.com'처럼 주소만 입력하면 https로
+    if (url.isNotEmpty && !url.contains('://')) url = 'https://$url';
     _dio.options.baseUrl = '$url/api/v1';
   }
 

@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../auth/session.dart';
+import '../demo/demo.dart';
 import '../services/receipt_capture.dart';
+import '../services/update_checker.dart';
 import '../ui/theme.dart';
 import '../ui/theme_settings.dart';
 import '../util/format.dart';
@@ -35,11 +38,88 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _truncated = false;
   String? _error;
   int _loadSeq = 0;
+  final _updater = UpdateChecker();
+  AppRelease? _update; // 새 버전이 있으면 홈 위쪽에 안내
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _updater
+        .currentVersion()
+        .then((v) {
+          if (mounted) setState(() => _version = v);
+        })
+        .catchError((_) {});
+    if (!demoMode) _autoCheckUpdate();
+  }
+
+  Future<void> _autoCheckUpdate() async {
+    final r = await _updater.check();
+    if (r != null && mounted) setState(() => _update = r);
+  }
+
+  Future<void> _manualCheckUpdate() async {
+    try {
+      final r = await _updater.check(manual: true);
+      if (!mounted) return;
+      if (r == null) {
+        _snack('최신 버전입니다 (v$_version)');
+      } else {
+        setState(() => _update = r);
+        _showUpdateDialog(r);
+      }
+    } catch (_) {
+      if (mounted) _snack('업데이트를 확인하지 못했습니다. 네트워크를 확인하세요.');
+    }
+  }
+
+  Future<void> _showUpdateDialog(AppRelease r) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('새 버전 ${r.version}'),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              '지금 버전: $_version',
+              if (r.notes.isNotEmpty) '\n${r.notes}',
+              '\nAPK를 내려받아 설치하면 로그인 상태는 그대로 유지됩니다.',
+            ].join('\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('나중에'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+            child: const Text('내려받기'),
+          ),
+        ],
+      ),
+    );
+    if (go == true) {
+      await _openUpdate(r);
+    } else if (go == false) {
+      await _dismissUpdate(r);
+    }
+  }
+
+  Future<void> _openUpdate(AppRelease r) async {
+    final ok = await launchUrl(
+      Uri.parse(r.apkUrl ?? r.pageUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) _snack('브라우저를 열 수 없습니다: ${r.pageUrl}');
+  }
+
+  Future<void> _dismissUpdate(AppRelease r) async {
+    await _updater.dismiss(r);
+    if (mounted) setState(() => _update = null);
   }
 
   Future<void> _reload() async {
@@ -149,6 +229,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               ListTile(
+                leading: const Icon(Icons.system_update_rounded),
+                title: Text(_version.isEmpty ? '앱 버전' : '앱 버전 $_version'),
+                subtitle: const Text('업데이트 확인'),
+                onTap: () => Navigator.pop(ctx, 'update'),
+              ),
+              ListTile(
                 leading: const Icon(Icons.logout_rounded),
                 title: const Text('로그아웃'),
                 onTap: () => Navigator.pop(ctx, 'logout'),
@@ -168,6 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     if (action == 'manual') _openReview(null);
     if (action == 'logout') _confirmLogout();
+    if (action == 'update') _manualCheckUpdate();
   }
 
   Future<void> _confirmLogout() async {
@@ -235,6 +322,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       sliver: SliverList.list(
                         children: [
                           _header(monthItems),
+                          if (_update != null) ...[
+                            const SizedBox(height: 16),
+                            _UpdateBanner(
+                              release: _update!,
+                              onOpen: () => _showUpdateDialog(_update!),
+                              onDismiss: () => _dismissUpdate(_update!),
+                            ),
+                          ],
                           const SizedBox(height: 24),
                           _monthPill(),
                           const SizedBox(height: 12),
@@ -505,12 +600,21 @@ class _HomeScreenState extends State<HomeScreen> {
         child: FilterChip(
           selected: selected,
           onSelected: (_) => onTap(),
-          avatar: dot == null ? null : DotRow(colors: [dot], size: 8),
-          label: Text(
-            label,
-            style: TextStyle(
-              color: selected ? scheme.surface : scheme.onSurface,
-            ),
+          // avatar 자리를 쓰면 점과 글자 사이가 너무 벌어져서 글자 앞에 직접 붙인다
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot != null) ...[
+                DotRow(colors: [dot], size: 8),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? scheme.surface : scheme.onSurface,
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -990,6 +1094,56 @@ class _MonthCalendar extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "새 버전이 있어요" 안내 줄. 누르면 변경 내용과 내려받기, X는 이 버전 알림 끄기.
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner({
+    required this.release,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  final AppRelease release;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Material(
+      color: c.accent.withValues(alpha: 0.14),
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
+          child: Row(
+            children: [
+              Icon(Icons.system_update_rounded, color: c.accent, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '새 버전 ${release.version}이 나왔어요',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                '업데이트',
+                style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+              ),
+              IconButton(
+                tooltip: '이 버전 알림 끄기',
+                onPressed: onDismiss,
+                icon: Icon(Icons.close_rounded, size: 18, color: c.muted),
+              ),
+            ],
+          ),
         ),
       ),
     );

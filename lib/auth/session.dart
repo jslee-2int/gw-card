@@ -103,6 +103,7 @@ class Session extends ChangeNotifier {
   Future<void> _completeLogin(LoginResult res) async {
     api.token = res.token;
     await _storage.write(key: 'token', value: res.token);
+    await _storage.write(key: 'server_url', value: serverUrl);
     user = res.user;
     try {
       await refreshProfile();
