@@ -13,8 +13,13 @@
 
 ## 설치
 
-[Releases](https://github.com/jslee-2int/gw-card/releases/latest)에서 `gw-card-<버전>-arm64.apk`를 내려받아 설치합니다
-(Android 5.0 이상, 64비트). 처음 로그인할 때 **서버 설정**에 회사 그룹웨어 주소를 입력합니다.
+[Releases](https://github.com/jslee-2int/gw-card/releases/latest)에서 내려받습니다.
+처음 로그인할 때 **서버 설정**에 회사 그룹웨어 주소를 입력합니다.
+
+- **Android**: `gw-card-<버전>-arm64.apk` (64비트). 내려받아 바로 설치.
+- **iOS**: `gw-card-<버전>-unsigned.ipa` (iOS 15 이상). 서명되지 않은 파일이라 바로 설치되지 않고,
+  [AltStore](https://altstore.io)나 [Sideloadly](https://sideloadly.io) 같은 도구로 본인 Apple ID로 서명해 설치합니다
+  (무료 Apple ID는 7일마다 다시 서명 필요). iOS에서는 문서 스캐너 대신 일반 카메라로 촬영합니다.
 
 새 버전이 Releases에 올라오면 앱 홈 화면에 **새 버전 안내**가 뜹니다 (12시간에 한 번 확인, 메뉴 → 앱 버전에서 바로 확인).
 
@@ -64,9 +69,11 @@ storeFile=/path/to/gw_card-release.jks
 
 ### 새 버전 배포
 
-1. `pubspec.yaml`의 `version`을 올린다 (예: `1.1.0+2`). 앱은 이 버전과 Release 태그를 비교한다.
+1. `pubspec.yaml`의 `version`을 올리고 푸시한다 (예: `1.1.0+3`). 앱은 이 버전과 Release 태그를 비교한다.
 2. 서버 주소 없이 APK를 빌드한다 (공개 Release에 회사 주소가 들어가지 않게).
 3. 태그 `v<버전>`으로 Release를 만들고 APK를 첨부한다.
+4. Release가 발행되면 GitHub Actions(`.github/workflows/ios-ipa.yml`)가 macOS에서 IPA를 빌드해 같은 Release에 붙인다.
+   앱은 자기 플랫폼용 파일(APK/IPA)이 붙은 뒤에만 새 버전을 알린다.
 
 ```bash
 flutter build apk --release --split-per-abi --target-platform android-arm64

@@ -85,7 +85,9 @@ class _HomeScreenState extends State<HomeScreen> {
             [
               '지금 버전: $_version',
               if (r.notes.isNotEmpty) '\n${r.notes}',
-              '\nAPK를 내려받아 설치하면 로그인 상태는 그대로 유지됩니다.',
+              _updater.ios
+                  ? '\nRelease 페이지에서 IPA를 받아 설치하세요 (서명되지 않은 파일이라 AltStore·Sideloadly 같은 도구로 설치).'
+                  : '\nAPK를 내려받아 설치하면 로그인 상태는 그대로 유지됩니다.',
             ].join('\n'),
           ),
         ),
@@ -97,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
-            child: const Text('내려받기'),
+            child: Text(_updater.ios ? 'Release 열기' : '내려받기'),
           ),
         ],
       ),
@@ -111,7 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openUpdate(AppRelease r) async {
     final ok = await launchUrl(
-      Uri.parse(r.apkUrl ?? r.pageUrl),
+      // iOS는 IPA를 눌러도 바로 설치되지 않으므로 Release 페이지를 연다
+      Uri.parse(_updater.ios ? r.pageUrl : (r.apkUrl ?? r.pageUrl)),
       mode: LaunchMode.externalApplication,
     );
     if (!ok && mounted) _snack('브라우저를 열 수 없습니다: ${r.pageUrl}');

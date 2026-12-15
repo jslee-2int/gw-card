@@ -1,0 +1,73 @@
+# iOS IPA 빌드 (서명 없음). Release를 발행하면 IPA를 만들어 그 Release에 첨부한다.
+# 수동 실행(workflow_dispatch)에서 태그를 비우면 빌드만 하고 Actions 아티팩트로 남긴다.
+# 공개 저장소라 서버 주소는 넣지 않는다 (앱 첫 로그인 때 '서버 설정'에서 입력).
+name: iOS IPA
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "IPA를 첨부할 Release 태그 (예: v1.0.1). 비우면 빌드만"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: 버전 확인
+        id: ver
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+ ]+).*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ] && [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::error::태그($TAG)와 pubspec 버전($VERSION)이 다릅니다"
+            exit 1
+          fi
+
+      - run: flutter pub get
+
+      - name: 빌드 (서명 없음)
+        run: flutter build ios --release --no-codesign
+
+      - name: IPA 묶기
+        run: |
+          IPA="gw-card-${{ steps.ver.outputs.version }}-unsigned.ipa"
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          (cd dist && zip -qry "$IPA" Payload && rm -rf Payload)
+          shasum -a 256 "dist/$IPA" | tee "dist/$IPA.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: dist/*.ipa
+          retention-days: 7
+
+      - name: Release에 첨부
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/*.ipa --clobber

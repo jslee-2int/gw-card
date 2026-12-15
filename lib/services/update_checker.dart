@@ -1,8 +1,10 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// 새 버전 APK를 올리는 GitHub 저장소. 앱은 이 저장소의 최신 Release를 보고 업데이트를 알린다.
+/// 새 버전 APK·IPA를 올리는 GitHub 저장소. 앱은 이 저장소의 최신 Release를 보고 업데이트를 알린다.
 const updateRepo = 'jslee-2int/gw-card';
 
 /// 자동 확인 간격 (GitHub API는 인증 없이 IP당 시간당 60회라 회사 공용 IP를 고려해 넉넉히).
@@ -15,6 +17,7 @@ class AppRelease {
     required this.notes,
     required this.pageUrl,
     this.apkUrl,
+    this.ipaUrl,
   });
 
   final String version; // 1.2.0
@@ -22,16 +25,22 @@ class AppRelease {
   final String notes;
   final String pageUrl;
   final String? apkUrl;
+  final String? ipaUrl;
 
-  /// GitHub `releases/latest` 응답에서. APK 첨부가 없으면 Release 페이지로 안내한다.
+  /// 이 기기용 설치 파일이 Release에 붙어 있는지. 없으면 알리지 않는다
+  /// (예: Android APK만 먼저 올리고 iOS 빌드는 아직일 때).
+  bool hasAssetFor({required bool ios}) =>
+      ios ? ipaUrl != null : apkUrl != null;
+
+  /// GitHub `releases/latest` 응답에서.
   factory AppRelease.fromGitHub(Map<String, dynamic> j) {
     final tag = (j['tag_name'] ?? '') as String;
     final assets = ((j['assets'] ?? []) as List).cast<Map<String, dynamic>>();
-    final apks = assets
-        .where(
-          (a) => (a['name'] as String? ?? '').toLowerCase().endsWith('.apk'),
-        )
+    List<Map<String, dynamic>> withExt(String ext) => assets
+        .where((a) => (a['name'] as String? ?? '').toLowerCase().endsWith(ext))
         .toList();
+    final apks = withExt('.apk');
+    final ipas = withExt('.ipa');
     // 64비트 휴대폰용(arm64)을 우선
     apks.sort((a, b) => _arm64(b).compareTo(_arm64(a)));
     return AppRelease(
@@ -47,6 +56,9 @@ class AppRelease {
       apkUrl: apks.isEmpty
           ? null
           : apks.first['browser_download_url'] as String?,
+      ipaUrl: ipas.isEmpty
+          ? null
+          : ipas.first['browser_download_url'] as String?,
     );
   }
 
@@ -76,12 +88,15 @@ class UpdateChecker {
     Dio? dio,
     FlutterSecureStorage? storage,
     Future<String> Function()? currentVersion,
-  }) : _dio = dio ?? Dio(),
+    bool? ios,
+  }) : ios = ios ?? Platform.isIOS,
+       _dio = dio ?? Dio(),
        _storage = storage ?? const FlutterSecureStorage(),
        _currentVersion =
            currentVersion ??
            (() async => (await PackageInfo.fromPlatform()).version);
 
+  final bool ios;
   final Dio _dio;
   final FlutterSecureStorage _storage;
   final Future<String> Function() _currentVersion;
@@ -119,7 +134,8 @@ class UpdateChecker {
       }
       final release = await latest();
       final isNew =
-          compareVersions(release.version, await _currentVersion()) > 0;
+          compareVersions(release.version, await _currentVersion()) > 0 &&
+          release.hasAssetFor(ios: ios);
       final dismissed =
           !manual && await _storage.read(key: _dismissedKey) == release.tag;
       if (!isNew || dismissed) {
