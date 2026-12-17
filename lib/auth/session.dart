@@ -58,7 +58,13 @@ class Session extends ChangeNotifier {
       return;
     }
     final url = saved['server_url'];
-    if (url != null && url.isNotEmpty) api.baseUrl = url;
+    if (url != null && url.isNotEmpty) {
+      try {
+        api.baseUrl = url;
+      } on ApiException {
+        // 저장된 주소가 손상됨: 기본 주소를 유지하고 로그인 화면에서 다시 입력받는다
+      }
+    }
     lastUsername = saved['username'] ?? '';
     final token = saved['token'];
     if (token == null) {

@@ -56,8 +56,21 @@ class ApiClient {
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }
+    // 공개 빌드는 서버 주소 없이 시작한다 (로그인 화면에서 입력받음)
+    if (url.isEmpty) {
+      _dio.options.baseUrl = '';
+      return;
+    }
     // 'example.com'처럼 주소만 입력하면 https로
-    if (url.isNotEmpty && !url.contains('://')) url = 'https://$url';
+    if (!url.contains('://')) url = 'https://$url';
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) {
+      throw ApiException(
+        0,
+        'invalid_server',
+        '서버 주소가 올바르지 않습니다. 예: https://example.com',
+      );
+    }
     _dio.options.baseUrl = '$url/api/v1';
   }
 
