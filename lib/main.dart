@@ -11,9 +11,11 @@ import 'ui/theme_settings.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ko_KR');
-  await themeSettings.load();
   final session = Session(api: demoMode ? DemoApi() : null);
+  // 첫 화면을 먼저 띄운다. 기기 보안 저장소(화면 모드·로그인 정보)를 runApp 전에 기다리면
+  // 저장소가 응답하지 않는 기기에서 안드로이드 시작 화면(흰 화면+아이콘)에 멈춘다.
   runApp(CardApp(session: session));
+  themeSettings.load();
   session.restore();
 }
 
