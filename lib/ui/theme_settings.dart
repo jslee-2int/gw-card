@@ -12,7 +12,10 @@ class ThemeSettings extends ValueNotifier<ThemeMode> {
 
   Future<void> load() async {
     try {
-      final saved = await _storage.read(key: _key);
+      // 앱 시작 전에 읽으므로, 저장소가 응답하지 않으면 기다리지 않는다
+      final saved = await _storage
+          .read(key: _key)
+          .timeout(const Duration(seconds: 3));
       value = ThemeMode.values.firstWhere(
         (m) => m.name == saved,
         orElse: () => ThemeMode.system,
@@ -25,7 +28,9 @@ class ThemeSettings extends ValueNotifier<ThemeMode> {
   Future<void> set(ThemeMode mode) async {
     value = mode;
     try {
-      await _storage.write(key: _key, value: mode.name);
+      await _storage
+          .write(key: _key, value: mode.name)
+          .timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
 }

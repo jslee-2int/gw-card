@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -36,18 +37,37 @@ class Session extends ChangeNotifier {
 
   String get serverUrl => api.baseUrl.replaceFirst(RegExp(r'/api/v1$'), '');
 
+  /// 기기 보안 저장소 응답 대기 한도. 일부 기기(삼성 등)에서 Keystore가 오류를 내거나
+  /// 응답하지 않는 경우가 있어, 기다리다 시작 화면에 멈추지 않게 한다.
+  static const storageTimeout = Duration(seconds: 5);
+
+  /// 시작할 때 사용자 정보 확인 대기 한도 (AI 분석용 긴 대기시간을 쓰지 않게).
+  static const startupProfileTimeout = Duration(seconds: 20);
+
+  /// 앱 시작 시 저장된 로그인 복원. 어떤 경우에도 로딩 상태로 남지 않는다.
   Future<void> restore() async {
-    final url = await _storage.read(key: 'server_url');
+    final Map<String, String> saved;
+    try {
+      saved = await _storage.readAll().timeout(storageTimeout);
+    } catch (e) {
+      // 저장소를 못 읽음 (Keystore 오류·응답 없음): 다시 로그인하게 하고 손상된 값은 지운다
+      debugPrint('secure storage read failed: $e');
+      unawaited(_safeStorage(() => _storage.deleteAll()));
+      message = '저장된 로그인 정보를 읽지 못했습니다. 다시 로그인해주세요.';
+      _set(SessionStatus.loggedOut);
+      return;
+    }
+    final url = saved['server_url'];
     if (url != null && url.isNotEmpty) api.baseUrl = url;
-    lastUsername = await _storage.read(key: 'username') ?? '';
-    final token = await _storage.read(key: 'token');
+    lastUsername = saved['username'] ?? '';
+    final token = saved['token'];
     if (token == null) {
       _set(SessionStatus.loggedOut);
       return;
     }
     api.token = token;
     try {
-      await refreshProfile();
+      await refreshProfile().timeout(startupProfileTimeout);
       _set(SessionStatus.loggedIn);
     } on ApiException catch (e) {
       if (e.isAuthError || e.status == 403) {
@@ -58,6 +78,20 @@ class Session extends ChangeNotifier {
         // 오프라인 등: 토큰은 유지하고 일단 진입 (목록은 화면에서 다시 시도)
         _set(SessionStatus.loggedIn);
       }
+    } catch (e) {
+      // 응답이 늦거나 예상 못 한 오류: 일단 진입 (목록은 화면에서 다시 시도)
+      debugPrint('startup profile failed: $e');
+      _set(SessionStatus.loggedIn);
+    }
+  }
+
+  /// 저장소 쓰기·지우기. 실패하거나 응답이 없어도 앱 동작은 계속한다
+  /// (이 경우 다음 실행 때 자동 로그인만 안 될 뿐).
+  Future<void> _safeStorage(Future<void> Function() op) async {
+    try {
+      await op().timeout(storageTimeout);
+    } catch (e) {
+      debugPrint('secure storage write failed: $e');
     }
   }
 
@@ -70,14 +104,16 @@ class Session extends ChangeNotifier {
 
   Future<void> setServerUrl(String url) async {
     api.baseUrl = url;
-    await _storage.write(key: 'server_url', value: serverUrl);
+    await _safeStorage(
+      () => _storage.write(key: 'server_url', value: serverUrl),
+    );
   }
 
   /// 반환값이 null이 아니면 2단계 인증 challenge.
   Future<String?> login(String username, String password) async {
     message = null;
     final res = await api.login(username, password, deviceName: _deviceName());
-    await _storage.write(key: 'username', value: username);
+    await _safeStorage(() => _storage.write(key: 'username', value: username));
     lastUsername = username;
     if (res.needsTwoFactor) return res.challenge;
     await _completeLogin(res);
@@ -102,8 +138,10 @@ class Session extends ChangeNotifier {
 
   Future<void> _completeLogin(LoginResult res) async {
     api.token = res.token;
-    await _storage.write(key: 'token', value: res.token);
-    await _storage.write(key: 'server_url', value: serverUrl);
+    await _safeStorage(() => _storage.write(key: 'token', value: res.token));
+    await _safeStorage(
+      () => _storage.write(key: 'server_url', value: serverUrl),
+    );
     user = res.user;
     try {
       await refreshProfile();
@@ -121,7 +159,7 @@ class Session extends ChangeNotifier {
 
   Future<void> _clearToken() async {
     api.token = null;
-    await _storage.delete(key: 'token');
+    await _safeStorage(() => _storage.delete(key: 'token'));
   }
 
   void _set(SessionStatus s) {

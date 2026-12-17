@@ -124,9 +124,7 @@ class UpdateChecker {
   Future<AppRelease?> check({bool manual = false}) async {
     try {
       if (!manual) {
-        final last = DateTime.tryParse(
-          await _storage.read(key: _checkedAtKey) ?? '',
-        );
+        final last = DateTime.tryParse(await _read(_checkedAtKey) ?? '');
         if (last != null &&
             DateTime.now().difference(last) < _autoCheckInterval) {
           return null;
@@ -136,14 +134,10 @@ class UpdateChecker {
       final isNew =
           compareVersions(release.version, await _currentVersion()) > 0 &&
           release.hasAssetFor(ios: ios);
-      final dismissed =
-          !manual && await _storage.read(key: _dismissedKey) == release.tag;
+      final dismissed = !manual && await _read(_dismissedKey) == release.tag;
       if (!isNew || dismissed) {
         // 알릴 게 없을 때만 간격을 둔다. 새 버전이 있으면 업데이트할 때까지 매번 알린다.
-        await _storage.write(
-          key: _checkedAtKey,
-          value: DateTime.now().toIso8601String(),
-        );
+        await _write(_checkedAtKey, DateTime.now().toIso8601String());
         return null;
       }
       return release;
@@ -153,6 +147,22 @@ class UpdateChecker {
     }
   }
 
-  Future<void> dismiss(AppRelease r) =>
-      _storage.write(key: _dismissedKey, value: r.tag);
+  Future<void> dismiss(AppRelease r) => _write(_dismissedKey, r.tag);
+
+  // 기기 보안 저장소가 응답하지 않아도 업데이트 확인이 멈추지 않게 (읽기 실패 = 기록 없음)
+  static const _storageTimeout = Duration(seconds: 5);
+
+  Future<String?> _read(String key) async {
+    try {
+      return await _storage.read(key: key).timeout(_storageTimeout);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _write(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value).timeout(_storageTimeout);
+    } catch (_) {}
+  }
 }
